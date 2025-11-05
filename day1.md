@@ -53,8 +53,8 @@ minibrowser/
 실습 : 네트워크 단계 구현
 
 1. fetcher.ts 구현
-2. 테스트를 위한 cli/index.ts
-3. npx tsx packages/apps/cli/index.ts https://example.com 로 실행
+2. 테스트를 위한 cli/day1.ts
+3. npx tsx packages/apps/cli/day1.ts https://example.com 로 실행
    -> 결과: ✅ HTML saved to /minibrowser/fixtures/sample.html
 
 ---
