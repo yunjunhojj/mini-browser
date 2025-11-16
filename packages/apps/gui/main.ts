@@ -12,12 +12,22 @@ async function main() {
   canvas.style.height = `${vh}px`;
   const ctx = canvas.getContext("2d")!;
 
-  await renderPage({
+  const renderResult = await renderPage({
     htmlUrl: "/demo.html",
     cssUrl: "/demo.css",
     ctx,
     viewport: { w: vw, h: vh },
     pixelRatio: dpr,
+  });
+
+  // 캔버스 클릭 이벤트 처리
+  canvas.addEventListener("click", (e) => {
+    console.log("🎯 Canvas clicked at:", e.clientX, e.clientY);
+    const rect = canvas.getBoundingClientRect();
+    const x = ((e.clientX - rect.left) * (canvas.width / rect.width)) / dpr;
+    const y = ((e.clientY - rect.top) * (canvas.height / rect.height)) / dpr;
+    console.log("📍 Transformed coordinates:", x, y);
+    renderResult?.handleClick(x, y);
   });
 }
 

@@ -16,6 +16,11 @@ export function paint(root: LayoutBox, { ctx, pixelRatio = 1 }: PaintOptions) {
 
   traverse(root, (box) => {
     if (box.nodeType === "element") {
+      // script 태그는 렌더링하지 않음
+      if (box.nodeName === "script") {
+        return;
+      }
+
       const bg = box.style.background ?? "";
       if (bg && bg !== "none") {
         ctx.fillStyle = bg;

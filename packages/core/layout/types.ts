@@ -26,6 +26,7 @@ export type ComputedStyle = {
 export type LayoutBox = {
   nodeId: number;
   nodeType: "element" | "text";
+  nodeName?: string; // 요소 이름 (script, div 등)
   textContent?: string;
   style: ComputedStyle;
   x: number;

@@ -1,10 +1,27 @@
 <html>
   <body>
     <div id="main" class="card">
-      <h1>Hello Mini Browser</h1>
-      <p>This is a simple render pipeline test.</p>
-      <div class="note">This yellow box is styled with CSS.</div>
+      <h1>Hello JS!</h1>
+      <button id="btn">Click Me</button>
+      <script>
+        const main = document.querySelector("#main");
+        const note = document.createElement("p");
+        note.text = "JavaScript can modify the DOM!";
+        document.appendChild(note);
+
+        // 버튼 클릭 이벤트 등록
+        const btn = document.querySelector("#btn");
+        if (btn) {
+          btn.addEventListener("click", () => {
+            alert("Button clicked!");
+          });
+        }
+
+        // Simulated button click action
+        setTimeout(() => {
+          alert("This is an alert created by JS!");
+        }, 2000);
+      </script>
     </div>
   </body>
 </html>
-

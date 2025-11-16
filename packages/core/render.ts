@@ -6,6 +6,10 @@ import { layout } from "./layout/engine.js";
 import { paint } from "./paint/painter.js";
 import { loadHTML, loadCSS } from "./utils/loadResources.js";
 import type { DOMNode, ComputedStyle } from "./layout/types.js";
+import { JSInterpreter } from "./js/interpreter.js";
+import { createDOMBindings, triggerEvent } from "./runtime/dom_bindings.js";
+import type { LayoutBox } from "./layout/types.js";
+import { generateNodeId, setNextNodeId } from "./runtime/node_ids.js";
 
 export async function renderPage({
   htmlUrl,
@@ -19,7 +23,7 @@ export async function renderPage({
   ctx: CanvasRenderingContext2D;
   viewport: { w: number; h: number };
   pixelRatio?: number;
-}): Promise<void> {
+}): Promise<{ handleClick: (x: number, y: number) => void }> {
   const [htmlText, cssText] = await Promise.all([
     loadHTML(htmlUrl),
     loadCSS(cssUrl),
@@ -27,44 +31,150 @@ export async function renderPage({
   const dom = parseHTML(htmlText);
   const cssRules = parseCSS(cssText);
   console.log("📋 Parsed CSS rules:", cssRules.length, "rules");
-  cssRules.forEach((rule, i) => {
-    console.log(`  Rule ${i + 1}:`, rule.selectors, "->", rule.declarations);
-  });
-  applyStyles(dom, cssRules);
 
-  // 스타일 적용 확인을 위한 디버깅
-  function logNodeStyles(node: any, depth = 0) {
-    const indent = "  ".repeat(depth);
-    if (node.type === "element") {
-      console.log(
-        `${indent}${node.name}${node.attrs?.id ? `#${node.attrs.id}` : ""}${
-          node.attrs?.class ? `.${node.attrs.class}` : ""
-        }:`,
-        node.computedStyle || {}
-      );
-      if (node.children) {
-        for (const child of node.children) {
-          logNodeStyles(child, depth + 1);
-        }
+  // convert parser tree to DOMNode tree with stable ids
+  setNextNodeId(1);
+  const domNode = convertToDOMNode(dom);
+  applyStyles(domNode, cssRules);
+
+  let layoutTree: LayoutBox | null = null;
+
+  // reflow 함수: DOM 변경 시 레이아웃과 페인팅을 다시 수행
+  const reflow = () => {
+    // 스타일 재적용 (동적으로 추가된 노드에도 스타일 적용)
+    applyStyles(domNode, cssRules);
+    layoutTree = layout(domNode, viewport, ctx);
+    paint(layoutTree, { ctx, pixelRatio });
+  };
+
+  // script 태그 추출 및 실행
+  const scripts = extractScripts(dom);
+  if (scripts.length > 0) {
+    const interpreter = new JSInterpreter(createDOMBindings(domNode, reflow));
+    for (const code of scripts) {
+      try {
+        interpreter.run(code);
+      } catch (error) {
+        console.error("Script execution error:", error);
       }
     }
   }
-  console.log("🎨 Applied styles:");
-  logNodeStyles(dom);
 
-  // Node를 DOMNode로 변환 (computedStyle 포함)
-  const domNode = convertToDOMNode(dom);
-  const layoutTree = layout(domNode, viewport, ctx);
-  paint(layoutTree, { ctx, pixelRatio });
+  // 최초 렌더
+  reflow();
+
+  // 클릭 이벤트 처리 함수 반환
+  return {
+    handleClick: (x: number, y: number) => {
+      console.log("🖱️ Click detected at:", x, y);
+      if (!layoutTree) {
+        console.log("❌ No layout tree");
+        return;
+      }
+
+      // 클릭 위치에서 레이아웃 박스 찾기
+      const clickedBox = findBoxAtPosition(layoutTree, x, y);
+      console.log("📦 Clicked box:", clickedBox);
+      if (clickedBox) {
+        // LayoutBox의 nodeId로 DOMNode 찾기
+        let clickedNode = findNodeById(domNode, clickedBox.nodeId);
+        console.log("🔍 Found node:", clickedNode);
+        if (clickedNode) {
+          // 텍스트 노드인 경우, 부모 요소를 찾아서 이벤트 트리거
+          if (clickedNode.type === "text") {
+            const parentElement = findParentElement(domNode, clickedNode);
+            if (parentElement && parentElement.type === "element") {
+              clickedNode = parentElement;
+            }
+          }
+          // 요소 노드인 경우에만 이벤트 트리거
+          if (clickedNode.type === "element" && clickedNode.__id) {
+            // __id로 다시 찾아서 이벤트 핸들러가 등록된 같은 객체 사용
+            const nodeWithHandlers = findNodeById(domNode, clickedNode.__id);
+            console.log("🔍 Node with handlers:", nodeWithHandlers);
+            console.log("🔍 Same object?", clickedNode === nodeWithHandlers);
+            if (nodeWithHandlers && nodeWithHandlers.type === "element") {
+              triggerEvent(nodeWithHandlers, "click", {
+                type: "click",
+                target: nodeWithHandlers,
+              });
+            }
+          }
+        }
+      } else {
+        console.log("❌ No box found at click position");
+      }
+    },
+  };
 }
 
-// Node를 DOMNode로 변환 (computedStyle 포함)
+// 클릭 위치에서 레이아웃 박스 찾기
+function findBoxAtPosition(
+  box: LayoutBox,
+  x: number,
+  y: number
+): LayoutBox | null {
+  // 자식부터 확인 (더 위에 있는 요소 우선)
+  for (let i = box.children.length - 1; i >= 0; i--) {
+    const child = box.children[i];
+    if (child) {
+      const found = findBoxAtPosition(child, x, y);
+      if (found) return found;
+    }
+  }
+
+  // 현재 박스가 클릭 위치를 포함하는지 확인
+  if (x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h) {
+    return box;
+  }
+
+  return null;
+}
+
+// nodeId로 DOMNode 찾기
+function findNodeById(node: DOMNode, nodeId: number): DOMNode | null {
+  if (node.__id === nodeId) {
+    return node;
+  }
+  if (node.children) {
+    for (const child of node.children) {
+      const found = findNodeById(child, nodeId);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+// 텍스트 노드의 부모 요소 찾기
+function findParentElement(root: DOMNode, targetNode: DOMNode): DOMNode | null {
+  function findParent(
+    node: DOMNode,
+    parent: DOMNode | null = null
+  ): DOMNode | null {
+    if (node === targetNode) {
+      return parent;
+    }
+    if (node.children) {
+      for (const child of node.children) {
+        const found = findParent(child, node);
+        if (found) return found;
+      }
+    }
+    return null;
+  }
+  return findParent(root);
+}
+
 function convertToDOMNode(
-  node: Node & { computedStyle?: Record<string, string> }
+  node: Node & { computedStyle?: Record<string, string>; __id?: number }
 ): DOMNode {
   const computedStyle = node.computedStyle
     ? convertComputedStyle(node.computedStyle)
     : undefined;
+
+  if (node.__id === undefined) {
+    node.__id = generateNodeId();
+  }
 
   const result: DOMNode = {
     type: node.type,
@@ -72,11 +182,17 @@ function convertToDOMNode(
     ...(node.attrs && { attrs: node.attrs }),
     ...(node.children && {
       children: node.children.map((c) =>
-        convertToDOMNode(c as Node & { computedStyle?: Record<string, string> })
+        convertToDOMNode(
+          c as Node & {
+            computedStyle?: Record<string, string>;
+            __id?: number;
+          }
+        )
       ),
     }),
     ...(node.text && { text: node.text }),
     ...(computedStyle && { computedStyle }),
+    __id: node.__id,
   };
   return result;
 }
@@ -90,4 +206,29 @@ function convertComputedStyle(style: Record<string, string>): ComputedStyle {
     result[key] = value;
   }
   return result as ComputedStyle;
+}
+
+// HTML에서 <script> 태그의 내용을 추출
+function extractScripts(dom: Node): string[] {
+  const codes: string[] = [];
+  const stack: Node[] = [dom];
+
+  while (stack.length > 0) {
+    const node = stack.pop()!;
+    if (node.type === "element" && node.name === "script" && node.children) {
+      // script 태그 내부의 텍스트 노드들을 합침
+      const scriptText = node.children
+        .filter((child) => child.type === "text" && child.text)
+        .map((child) => child.text)
+        .join("\n");
+      if (scriptText.trim()) {
+        codes.push(scriptText);
+      }
+    }
+    if (node.children) {
+      stack.push(...node.children);
+    }
+  }
+
+  return codes;
 }

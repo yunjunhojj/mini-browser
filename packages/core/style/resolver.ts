@@ -1,17 +1,17 @@
 // packages/core/style/resolver.ts
-import type { Node } from "../html/parser.js";
 import type { CSSRule } from "../css/lexer.js";
+import type { DOMNode } from "../layout/types.js";
 
 export type ComputedStyle = Record<string, string>;
 
-export function applyStyles(dom: Node, cssRules: CSSRule[]): void {
+export function applyStyles(dom: DOMNode, cssRules: CSSRule[]): void {
   // 현재 노드에도 스타일 적용 (document, html, body 등)
   if (dom.type === "element") {
     dom.attrs = dom.attrs ?? {};
     const matched = matchRules(dom, cssRules);
     const computedStyle = mergeStyles(matched);
     if (Object.keys(computedStyle).length > 0) {
-      (dom as Node & { computedStyle: ComputedStyle })["computedStyle"] =
+      (dom as DOMNode & { computedStyle: ComputedStyle })["computedStyle"] =
         computedStyle;
     }
   }
@@ -25,7 +25,7 @@ export function applyStyles(dom: Node, cssRules: CSSRule[]): void {
       const matched = matchRules(child, cssRules);
       const computedStyle = mergeStyles(matched);
       if (Object.keys(computedStyle).length > 0) {
-        (child as Node & { computedStyle: ComputedStyle })["computedStyle"] =
+        (child as DOMNode & { computedStyle: ComputedStyle })["computedStyle"] =
           computedStyle;
       }
       applyStyles(child, cssRules); // recursive
@@ -33,7 +33,7 @@ export function applyStyles(dom: Node, cssRules: CSSRule[]): void {
   }
 }
 
-function matchRules(node: Node, cssRules: CSSRule[]): CSSRule[] {
+function matchRules(node: DOMNode, cssRules: CSSRule[]): CSSRule[] {
   const matched: CSSRule[] = [];
   for (const rule of cssRules) {
     for (const sel of rule.selectors) {
@@ -45,7 +45,7 @@ function matchRules(node: Node, cssRules: CSSRule[]): CSSRule[] {
   return matched;
 }
 
-function matchesSelector(node: Node, selector: string): boolean {
+function matchesSelector(node: DOMNode, selector: string): boolean {
   selector = selector.trim();
   if (!selector) return false;
 

@@ -155,6 +155,21 @@ function layoutElement(
   }
 
   // element
+  // script 태그는 레이아웃에서 제외 (렌더링되지 않음)
+  if (node.name === "script") {
+    return {
+      nodeId: id,
+      nodeType: "element",
+      nodeName: "script",
+      style: {},
+      x: 0,
+      y: 0,
+      w: 0,
+      h: 0,
+      children: [],
+    };
+  }
+
   const { margin, padding, border } = expandEdges(style, parentContentW);
   // margin-box 좌표
   let x = offsetX + margin.left;
@@ -175,6 +190,10 @@ function layoutElement(
   let cursorY = y + border.top + padding.top;
   const childX = x + border.left + padding.left;
   for (const c of node.children ?? []) {
+    // script 태그의 자식(텍스트 노드)도 건너뛰기
+    if (c.name === "script" || (c.type === "text" && node.name === "script")) {
+      continue;
+    }
     const cb = layoutElement(c, childX, cursorY, contentW, ctx);
     cursorY = cb.y + cb.h;
   }
@@ -197,6 +216,7 @@ function layoutElement(
   const box: LayoutBox = {
     nodeId: id,
     nodeType: "element",
+    nodeName: node.name,
     style,
     x,
     y,
@@ -208,6 +228,10 @@ function layoutElement(
   // children을 다시 생성(위 루프에서 LayoutBox가 필요하니, 한 번 더 순회)
   let cy = y + border.top + padding.top;
   for (const c of node.children ?? []) {
+    // script 태그의 자식(텍스트 노드)도 건너뛰기
+    if (c.name === "script" || (c.type === "text" && node.name === "script")) {
+      continue;
+    }
     const cb = layoutElement(c, childX, cy, contentW, ctx);
     cy = cb.y + cb.h;
     box.children.push(cb);

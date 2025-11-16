@@ -6,6 +6,7 @@ export type Node = {
   attrs?: Record<string, string>;
   children?: Node[];
   text?: string;
+  __id?: number;
 };
 
 export function parseHTML(source: string): Node {
