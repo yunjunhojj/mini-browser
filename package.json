@@ -3,9 +3,21 @@
   "version": "1.0.0",
   "type": "module",
   "description": "각 주차는 '강의(개념) → 라이브코딩(스켈레톤) → 실습/퀘스트 → 과제/테스트' 구조로 설계합니다.",
-  "main": "index.js",
+  "main": "dist-electron/main.cjs",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "dev:web": "vite --config packages/apps/gui/vite.config.ts",
+    "watch:tsc": "tsc -w -p electron/tsconfig.json",
+    "watch:rename": "chokidar dist-electron/main.js -c \"node electron/rename-cjs.js\"",
+    "watch:electron": "yarn run build:electron && npx npm-run-all --parallel watch:tsc watch:rename",
+    "prestart:electron": "yarn run build:electron",
+    "start:electron": "cross-env ELECTRON_ENABLE_LOGGING=1 electron .",
+    "dev:electron": "npx npm-run-all --parallel watch:electron start:electron",
+    "dev": "npx npm-run-all --parallel dev:web dev:electron",
+    "build:web": "vite build --config packages/apps/gui/vite.config.ts",
+    "build:electron": "tsc -p electron/tsconfig.json && node electron/rename-cjs.js",
+    "build": "yarn run build:web && yarn run build:electron",
+    "dist": "electron-builder"
   },
   "keywords": [],
   "author": "",
@@ -16,7 +28,26 @@
   },
   "devDependencies": {
     "@types/node": "^24.10.0",
+    "@types/electron": "^1.6.10",
+    "cross-env": "^7.0.3",
+    "electron": "^31.0.0",
+    "electron-builder": "^24.13.3",
+    "npm-run-all": "^4.1.5",
+    "chokidar-cli": "^3.0.0",
     "tsx": "^4.20.6",
     "vite": "^7.2.2"
+  },
+  "build": {
+    "appId": "com.example.minibrowser",
+    "files": [
+      "dist/**",
+      "dist-electron/**",
+      "packages/apps/gui/**",
+      "electron/**",
+      "package.json"
+    ],
+    "extraMetadata": {
+      "main": "dist-electron/main.cjs"
+    }
   }
 }
