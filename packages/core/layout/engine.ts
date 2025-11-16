@@ -48,6 +48,7 @@ function expandEdges(style: ComputedStyle, baseW: number) {
   const marginExpanded = expand(style.margin);
   const paddingExpanded = expand(style.padding);
 
+  // 개별 margin 속성이 있으면 우선 사용, 없으면 shorthand에서 가져옴
   const m = edgePx(
     {
       marginTop: (style.marginTop ?? marginExpanded[0]) as any,
