@@ -1,26 +1,28 @@
 <html>
   <body>
     <div id="main" class="card">
-      <h1>Hello JS!</h1>
+      <h1>Event Loop Demo</h1>
       <button id="btn">Click Me</button>
       <script>
-        const main = document.querySelector("#main");
+        console.log("Script start");
+
+        setTimeout(() => console.log("Timeout 1 (macro task)"), 0);
+        Promise.resolve().then(() => console.log("Microtask 1"));
+
         const note = document.createElement("p");
         note.text = "JavaScript can modify the DOM!";
         document.appendChild(note);
 
-        // 버튼 클릭 이벤트 등록
-        const btn = document.querySelector("#btn");
-        if (btn) {
-          btn.addEventListener("click", () => {
-            alert("Button clicked!");
-          });
-        }
+        document.addEventListener("btn", "click", () => {
+          console.log("Button clicked!");
+        });
 
-        // Simulated button click action
         setTimeout(() => {
-          alert("This is an alert created by JS!");
-        }, 2000);
+          console.log("Dispatching click event");
+          document.dispatchEvent("btn", "click");
+        }, 1000);
+
+        console.log("Script end");
       </script>
     </div>
   </body>

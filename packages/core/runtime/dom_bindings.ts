@@ -1,6 +1,7 @@
 // packages/core/runtime/dom_bindings.ts
 import type { DOMNode } from "../layout/types.js";
 import { generateNodeId } from "./node_ids.js";
+import { EventLoop } from "../js/eventLoop.js";
 
 // 이벤트 핸들러 저장소 (객체 참조 기반)
 export const eventHandlers = new WeakMap<DOMNode, Map<string, Function[]>>();
@@ -45,8 +46,68 @@ export function triggerEvent(node: DOMNode, eventType: string, event?: any): voi
 export function createDOMBindings(
   root: DOMNode,
   reflow: () => void,
+  eventLoop: EventLoop,
   getLayoutBox?: (node: DOMNode) => any
 ): Record<string, any> {
+  let reflowScheduled = false;
+
+  const scheduleReflow = () => {
+    if (reflowScheduled) return;
+    reflowScheduled = true;
+    eventLoop.requestAnimationFrame(() => {
+      reflowScheduled = false;
+      reflow();
+    });
+  };
+
+  const ensureRootChildren = () => {
+    if (!root.children) {
+      root.children = [];
+    }
+  };
+
+  const findNodeByAttrId = (id: string): DOMNode | null => {
+    const stack: DOMNode[] = [root];
+    while (stack.length) {
+      const node = stack.pop()!;
+      if (node.attrs?.id === id) {
+        return node;
+      }
+      if (node.children) {
+        stack.push(...node.children);
+      }
+    }
+    return null;
+  };
+
+  const pushConsoleEntry = (prefix: string, color: string, args: any[]) => {
+    const message = args
+      .map((arg) =>
+        typeof arg === "object" ? JSON.stringify(arg, null, 2) : String(arg)
+      )
+      .join(" ");
+    const logNode: DOMNode = {
+      type: "element",
+      name: "div",
+      computedStyle: {
+        color,
+        fontSize: "14px",
+        fontFamily: "monospace",
+        marginBottom: "4px",
+      },
+      __id: generateNodeId(),
+      children: [
+        {
+          type: "text",
+          text: `${prefix} ${message}`,
+          __id: generateNodeId(),
+        } as DOMNode,
+      ],
+    };
+    ensureRootChildren();
+    root.children!.push(logNode);
+    scheduleReflow();
+  };
   // 이벤트 핸들러를 가진 요소에 이벤트 추가하는 헬퍼
   function addEventListenerToNode(
     node: DOMNode,
@@ -141,11 +202,9 @@ export function createDOMBindings(
       },
 
       appendChild: (node: DOMNode): void => {
-        if (!root.children) {
-          root.children = [];
-        }
-        root.children.push(node);
-        reflow(); // DOM이 바뀌면 다시 레이아웃/페인트
+        ensureRootChildren();
+        root.children!.push(node);
+        scheduleReflow();
       },
 
       querySelector: (selector: string): DOMNode | null => {
@@ -202,9 +261,50 @@ export function createDOMBindings(
         }
         return null;
       },
+
+      addEventListener: (
+        elementId: string,
+        eventType: string,
+        handler: Function
+      ) => {
+        const target = findNodeByAttrId(elementId);
+        if (!target) {
+          console.warn(`[DOMBindings] No element with id "${elementId}"`);
+          return;
+        }
+        addEventListenerToNode(target, eventType, handler);
+      },
+
+      dispatchEvent: (elementId: string, eventType: string, detail?: any) => {
+        const target = findNodeByAttrId(elementId);
+        if (!target) {
+          console.warn(`[DOMBindings] No element with id "${elementId}"`);
+          return;
+        }
+        eventLoop.postMacro(() => {
+          triggerEvent(target, eventType, {
+            type: eventType,
+            target,
+            detail,
+          });
+        });
+      },
     },
 
-    console: console,
+    console: {
+      log: (...args: any[]) => {
+        console.log(...args);
+        pushConsoleEntry("[Log]", "#444", args);
+      },
+      warn: (...args: any[]) => {
+        console.warn(...args);
+        pushConsoleEntry("[Warn]", "#b58900", args);
+      },
+      error: (...args: any[]) => {
+        console.error(...args);
+        pushConsoleEntry("[Error]", "#dc322f", args);
+      },
+    },
 
     alert: (msg: any): void => {
       const node: DOMNode = {
@@ -231,18 +331,9 @@ export function createDOMBindings(
         root.children = [];
       }
       root.children.push(node);
-      reflow();
+      scheduleReflow();
     },
 
-    setTimeout: (fn: Function, ms: number): number => {
-      return setTimeout(() => {
-        try {
-          fn();
-        } catch (error) {
-          console.error("setTimeout callback error:", error);
-        }
-      }, ms) as unknown as number;
-    },
   };
 }
 

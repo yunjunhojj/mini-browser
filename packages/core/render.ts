@@ -10,6 +10,7 @@ import { JSInterpreter } from "./js/interpreter.js";
 import { createDOMBindings, triggerEvent } from "./runtime/dom_bindings.js";
 import type { LayoutBox } from "./layout/types.js";
 import { generateNodeId, setNextNodeId } from "./runtime/node_ids.js";
+import { EventLoop } from "./js/eventLoop.js";
 
 export async function renderPage({
   htmlUrl,
@@ -35,33 +36,50 @@ export async function renderPage({
   // convert parser tree to DOMNode tree with stable ids
   setNextNodeId(1);
   const domNode = convertToDOMNode(dom);
-  applyStyles(domNode, cssRules);
 
+  const eventLoop = new EventLoop();
   let layoutTree: LayoutBox | null = null;
+  let reflowPending = false;
 
-  // reflow 함수: DOM 변경 시 레이아웃과 페인팅을 다시 수행
-  const reflow = () => {
-    // 스타일 재적용 (동적으로 추가된 노드에도 스타일 적용)
+  const performReflow = () => {
     applyStyles(domNode, cssRules);
     layoutTree = layout(domNode, viewport, ctx);
     paint(layoutTree, { ctx, pixelRatio });
   };
 
+  const scheduleReflow = () => {
+    if (reflowPending) return;
+    reflowPending = true;
+    eventLoop.requestAnimationFrame(() => {
+      reflowPending = false;
+      performReflow();
+    });
+  };
+
+  const bindings = createDOMBindings(domNode, scheduleReflow, eventLoop);
+  const interpreter = new JSInterpreter(bindings, eventLoop);
+  interpreter.updateGlobals({
+    setTimeout: (fn: Function, ms = 0) => interpreter.setTimeout(fn, ms),
+    clearTimeout: (id: number) => interpreter.clearTimeout(id),
+    setInterval: (fn: Function, ms = 0) => interpreter.setInterval(fn, ms),
+    clearInterval: (id: number) => interpreter.clearInterval(id),
+    queueMicrotask: (fn: Function) => interpreter.queueMicrotask(fn),
+    requestAnimationFrame: (fn: Function) =>
+      interpreter.requestAnimationFrame(fn),
+  });
+
   // script 태그 추출 및 실행
-  const scripts = extractScripts(dom);
-  if (scripts.length > 0) {
-    const interpreter = new JSInterpreter(createDOMBindings(domNode, reflow));
-    for (const code of scripts) {
-      try {
-        interpreter.run(code);
-      } catch (error) {
-        console.error("Script execution error:", error);
-      }
+  const scripts = extractScripts(domNode);
+  for (const code of scripts) {
+    try {
+      interpreter.run(code);
+    } catch (error) {
+      console.error("Script execution error:", error);
     }
   }
 
   // 최초 렌더
-  reflow();
+  performReflow();
 
   // 클릭 이벤트 처리 함수 반환
   return {
@@ -209,9 +227,9 @@ function convertComputedStyle(style: Record<string, string>): ComputedStyle {
 }
 
 // HTML에서 <script> 태그의 내용을 추출
-function extractScripts(dom: Node): string[] {
+function extractScripts(dom: DOMNode): string[] {
   const codes: string[] = [];
-  const stack: Node[] = [dom];
+  const stack: DOMNode[] = [dom];
 
   while (stack.length > 0) {
     const node = stack.pop()!;
