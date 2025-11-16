@@ -1,7 +1,7 @@
 <html>
   <body>
     <div id="main" class="card">
-      <h1>Event Loop Demo</h1>
+      <h1>Real DOM Demo</h1>
       <button id="btn">Click Me</button>
       <script>
         console.log("Script start");
@@ -9,18 +9,26 @@
         setTimeout(() => console.log("Timeout 1 (macro task)"), 0);
         Promise.resolve().then(() => console.log("Microtask 1"));
 
+        // DOM에 요소 추가
         const note = document.createElement("p");
-        note.text = "JavaScript can modify the DOM!";
+        note.textContent = "JavaScript can modify the DOM!";
+        note.style.color = "#555";
+        note.style.marginTop = "10px";
         document.appendChild(note);
 
-        document.addEventListener("btn", "click", () => {
-          console.log("Button clicked!");
-        });
+        // 버튼 클릭 이벤트 (실제 DOM 방식)
+        const btn = document.querySelector("#btn");
+        if (btn) {
+          btn.addEventListener("click", () => {
+            console.log("Button clicked!");
+            alert("Button was clicked!");
+          });
+        }
 
+        // 2초 후 자동 alert
         setTimeout(() => {
-          console.log("Dispatching click event");
-          document.dispatchEvent("btn", "click");
-        }, 1000);
+          alert("This is an alert created by JS!");
+        }, 2000);
 
         console.log("Script end");
       </script>

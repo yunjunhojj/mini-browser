@@ -7,11 +7,22 @@
     <link rel="icon" href="data:," />
     <style>
       html, body { margin: 0; height: 100%; background: #f0f2f5; }
-      #screen { display: block; margin: auto; background: white; }
+      #screen { 
+        display: block; 
+        margin: 20px auto; 
+        background: white; 
+        max-width: 900px;
+        min-height: 600px;
+        padding: 20px;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+      }
+      /* Canvas 모드 */
+      #screen.canvas-mode { padding: 0; }
     </style>
   </head>
   <body>
-    <canvas id="screen"></canvas>
+    <!-- DOM 모드와 Canvas 모드를 전환할 수 있도록 -->
+    <div id="screen"></div>
     <script type="module" src="/main.ts"></script>
   </body>
 </html>
