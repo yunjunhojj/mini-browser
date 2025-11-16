@@ -6,11 +6,9 @@
 
 ⸻
 
-## 이론: 브라우저의 HTML 파서 구조
-
 **폴더 구조**
 
-````
+```
 minibrowser/
   packages/
     core/
@@ -34,7 +32,7 @@ minibrowser/
 ```bash
 cd minibrowser
 yarn add -D vite
-````
+```
 
 **1. 레이아웃 타입 정의**
 
